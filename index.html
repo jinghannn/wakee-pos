@@ -351,10 +351,22 @@ function makePdf(filename,blocks){
  const page=()=>{c=document.createElement("canvas");c.width=W;c.height=H;g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,W,H);pages.push(c);y=M};
  const wrap=(t,max)=>{const out=[];let line="";for(const ch of String(t)){if(line&&g.measureText(line+ch).width>max){const cut=/[\x21-\x7e]/.test(ch)?line.lastIndexOf(" "):-1;if(cut>0){out.push(line.slice(0,cut));line=line.slice(cut+1)+ch}else{out.push(line);line=ch}}else line+=ch}out.push(line);return out};
  page();
- for(const[type,left,right]of blocks){
+ for(const[type,left,right,head]of blocks){
+  if(type==="cards"){const cw=(W-M*2-32)/3;
+   for(let i=0;i<left.length;i+=3){if(y+132>H-M)page();
+    left.slice(i,i+3).forEach(([label,value],k)=>{const x=M+k*(cw+16);g.fillStyle="#f2f6f3";g.fillRect(x,y,cw,116);g.fillStyle="#758074";font(22);g.fillText(label,x+18,y+38,cw-36);g.fillStyle="#1f2a23";font(36,1);g.fillText(value,x+18,y+90,cw-36)});y+=132}
+   continue}
+  if(type==="table"){const widths=right,draw=(cells,isHead)=>{font(isHead?22:25,isHead);
+     const first=wrap(cells[0],widths[0]-16),need=first.length*38+12;if(y+need>H-M){page();if(!isHead&&head)draw(head,true);font(isHead?22:25,isHead)}
+     g.fillStyle=isHead?"#758074":"#1f2a23";let x=M;
+     cells.forEach((v,k)=>{if(k===0)first.forEach((t,j)=>g.fillText(t,x,y+28+j*38));else{g.textAlign="right";g.fillText(v,x+widths[k],y+28,widths[k]-12);g.textAlign="left"}x+=widths[k]});
+     y+=need;g.fillStyle="#e6e8dc";g.fillRect(M,y-6,W-M*2,2)};
+   if(y+110>H-M)page();if(head)draw(head,true);left.forEach(r=>draw(r,false));y+=6;continue}
+  if(type==="bar"){if(y+44>H-M)page();const[label,value,ratio]=left;font(24);g.fillStyle="#1f2a23";g.fillText(label,M,y+28,250);
+   g.fillStyle="#3f7560";g.fillRect(M+270,y+8,Math.max(3,ratio*560),24);g.fillStyle="#1f2a23";g.textAlign="right";g.fillText(value,W-M,y+28,200);g.textAlign="left";y+=44;continue}
   const size={title:52,h:32,big:40,sub:24,row:27}[type],bold=type==="title"||type==="h"||type==="big",lh=size*1.55;
   font(size,bold);const rw=right?g.measureText(right).width:0,lines=wrap(left,W-M*2-(right?rw+30:0)),need=lines.length*lh+(type==="h"?30:6);
-  if(y+need>H-M){page();font(size,bold)}
+  if(y+need+(type==="h"?150:0)>H-M){page();font(size,bold)}
   if(type==="h")y+=22;
   g.fillStyle=type==="title"||type==="h"?"#3f7560":type==="sub"?"#758074":"#1f2a23";
   if(right){g.textAlign="right";g.fillText(right,W-M,y+size);g.textAlign="left"}
@@ -383,7 +395,43 @@ function figures(){
   goods:[["h","商品销售"],...group(lines.map(l=>[l.n,l.q])).sort((a,b)=>b[1]-a[1]).map(([k,v])=>["row",k,"× "+v])]};
 }
 const pdfHead=(t)=>[["title","WAKEE WHISK"],["h",t],["sub",`${rangeName()} · 生成于 ${new Date().toLocaleString("zh-CN")}`]];
-function summaryPdf(){const f=figures();makePdf("wakee-whisk-summary-"+dkey(new Date())+".pdf",[...pdfHead("收档总结"),...f.head,...f.goods])}
+function summaryPdf(){
+ const all=inRange(),os=all.filter(o=>!o.void),voided=all.filter(o=>o.void),exp=rangeExpenses();
+ const sum=(a,f=o=>o.total)=>a.reduce((t,x)=>t+f(x),0),money=n=>(n<0?"− ":"")+rm(Math.abs(n)),pct=(v,t)=>t?Math.round(v/t*100)+"%":"—";
+ const sales=sum(os),paid=os.filter(o=>o.paid),unpaid=os.filter(o=>!o.paid),spent=sum(exp,x=>x.amt);
+ const lines=os.flatMap(o=>o.items),cups=sum(lines,l=>l.q),gross=sum(lines,l=>l.q*l.u);
+ const tally=(list,key,qty,amt)=>{const m=new Map();list.forEach(x=>{const k=key(x),v=m.get(k)||[0,0];v[0]+=qty(x);v[1]+=amt(x);m.set(k,v)});return[...m]};
+ const items=tally(lines,l=>l.n,l=>l.q,l=>l.q*l.u).sort((a,b)=>b[1][0]-a[1][0]||b[1][1]-a[1][1]);
+ const cats=tally(lines,l=>l.c||"其他",l=>l.q,l=>l.q*l.u).sort((a,b)=>b[1][1]-a[1][1]);
+ const pays=tally(paid,o=>o.pay,()=>1,o=>o.total),types=tally(os,o=>o.method,()=>1,o=>o.total);
+ const adds=tally(lines.flatMap(l=>l.adds.map(n=>({n,q:l.q}))),x=>x.n,x=>x.q,()=>0).sort((a,b)=>b[1][0]-a[1][0]);
+ const hours=tally(os,o=>pad(new Date(o.at).getHours())+":00",()=>1,o=>o.total).sort((a,b)=>a[0].localeCompare(b[0]));
+ const byDay=tally(os,o=>o.day,()=>1,o=>o.total);
+ const peak=[...hours].sort((a,b)=>b[1][0]-a[1][0]||b[1][1]-a[1][1])[0],times=os.map(o=>o.at).sort((a,b)=>a-b);
+ const cash=sum(paid.filter(o=>o.pay==="现金"));
+ const blocks=[...pdfHead("收档总结"),
+  ["cards",[["营业额",rm(sales)],["已收款",rm(sum(paid))],["未收款",rm(sum(unpaid))],["订单数",os.length+" 单"],["售出杯数",cups+" 杯"],["营业额减支出",money(sales-spent)],["平均每单",rm(os.length?sales/os.length:0)],["平均每单杯数",os.length?(cups/os.length).toFixed(1):"0"],["支出",rm(spent)]]]];
+ // 和上一段相同天数比较
+ if(range!=="all"){const[a,b]=bounds(),at=d=>new Date(d+"T12:00"),n=Math.round((at(b)-at(a))/864e5)+1,shift=d=>{const x=at(d);x.setDate(x.getDate()-n);return dkey(x)},from_=shift(a),to_=shift(b);
+  const prev=Object.keys(days).filter(k=>k>=from_&&k<=to_).flatMap(k=>Object.values(days[k].orders||{})).filter(o=>!o.void);
+  if(prev.length){const ps=sum(prev),pc=sum(prev.flatMap(o=>o.items),l=>l.q),diff=(now,was,f)=>(now>=was?"+ ":"− ")+f(Math.abs(now-was))+(was?`（${now>=was?"+":"−"}${Math.round(Math.abs(now-was)/was*100)}%）`:"");
+   blocks.push(["h",n===1?"和前一天比":`和之前 ${n} 天比`],["table",[["营业额",rm(ps),rm(sales),diff(sales,ps,rm)],["订单数",String(prev.length),String(os.length),diff(os.length,prev.length,String)],["杯数",String(pc),String(cups),diff(cups,pc,String)]],[334,200,200,326],["项目","之前","这次","变化"]])}}
+ blocks.push(["h","收款对账"],["table",[...pays.map(([k,[n,v]])=>[k,n+" 单",rm(v),pct(v,sum(paid))]),["未收款",unpaid.length+" 单",rm(sum(unpaid)),"—"]],[520,180,220,140],["付款方式","订单","金额","占已收"]],
+  ["row","钱箱应有现金（不含开档零钱、未扣支出）",rm(cash)]);
+ if(unpaid.length)blocks.push(["h","待收款名单"],["table",unpaid.map(o=>[`${o.day.slice(5)} ${no(o)} ${o.name||""} ${itemText(o)}`,hm(o.at),rm(o.total)]),[700,160,200],["订单","时间","金额"]]);
+ blocks.push(["h",`饮品销售（共 ${items.length} 款）`],["table",items.map(([k,[q,v]],i)=>[`${i+1}. ${k}`,q+" 杯",rm(v),pct(q,cups)]),[560,160,200,140],["饮品","杯数","金额","占杯数"]],
+  ["h","分类销售"],["table",cats.map(([k,[q,v]])=>[k,q+" 杯",rm(v),pct(v,gross)]),[560,160,200,140],["分类","杯数","金额","占金额"]]);
+ if(adds.length)blocks.push(["h","加料次数"],["table",adds.map(([k,[q]])=>[k,q+" 份"]),[700,360],["加料","份数"]]);
+ if(hours.length){const max=Math.max(...hours.map(h=>h[1][1]));
+  blocks.push(["h","时段走势"],...hours.map(([k,[n,v]])=>["bar",[k,`${n} 单 · ${rm(v)}`,max?v/max:0]]),["sub",`高峰时段 ${peak[0]}（${peak[1][0]} 单）· 首单 ${hm(times[0])} · 末单 ${hm(times[times.length-1])}${byDay.length>1?" · 多天合并计算":""}`])}
+ if(byDay.length>1){const max=Math.max(...byDay.map(d=>d[1][1]));blocks.push(["h","每日营业额"],...byDay.map(([k,[n,v]])=>["bar",[k,`${n} 单 · ${rm(v)}`,max?v/max:0]]))}
+ blocks.push(["h","订单类型"],["table",types.map(([k,[n,v]])=>[k,n+" 单",rm(v),pct(v,sales)]),[560,160,200,140],["类型","订单","金额","占营业额"]]);
+ blocks.push(["h","支出明细"]);
+ blocks.push(exp.length?["table",exp.map(x=>[x.name,x.day.slice(5),rm(x.amt)]),[660,200,200],["项目","日期","金额"]]:["sub","没有记录支出"]);
+ blocks.push(["h","其他"],["row","作废订单",`${voided.length} 单 · ${rm(sum(voided))}`],...(sum(os,o=>o.disc||0)?[["row","折扣合计",rm(sum(os,o=>o.disc||0))]]:[]),["row","外送费合计",rm(sum(os,o=>o.fee||0))],
+  ["row","还没做完的订单",os.filter(o=>!o.done).length+" 单"]);
+ makePdf("wakee-whisk-summary-"+dkey(new Date())+".pdf",blocks);
+}
 function reportPdf(){const f=figures();makePdf("wakee-whisk-report-"+dkey(new Date())+".pdf",[...pdfHead("销售报表"),...f.head,...f.goods,["h","订单明细"],...f.os.map(o=>["row",`${o.day.slice(5)} ${no(o)} ${itemText(o)}${o.paid?"":"（未付款）"}`,rm(o.total)]),["h","支出明细"],...(f.exp.length?f.exp.map(x=>["row",x.day.slice(5)+" "+x.name,rm(x.amt)]):[["sub","没有记录支出"]])])}
 function receiptPdf(o){
  makePdf("wakee-whisk-receipt-"+dkey(new Date(o.at))+"-"+o.no+".pdf",[["title","WAKEE WHISK"],["h","收据 "+no(o)],["sub",`${new Date(o.at).toLocaleString("zh-CN")} · ${o.method}${o.name?" · "+o.name:""}`],
