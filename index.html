@@ -83,6 +83,15 @@ nav .badge{position:absolute;top:0;left:calc(50% + 6px)}
 .receipt small{color:var(--muted)}.receipt .detail{padding:0 16px 14px;border-top:1px solid var(--line)}
 .receipt.void{opacity:.55}
 @media (min-width:800px){#cart{max-height:calc(100vh - 110px)}}
+.tickets{align-items:stretch}
+.ticket{display:flex;flex-direction:column}.ticket .big{margin-top:auto}.ticket .items{flex:1;margin-bottom:12px}
+.todo{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.todo span{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-weight:600}
+.export{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}.export .primary{grid-column:1/-1;min-height:56px;font-weight:700}
+.exp{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:6px;margin-top:10px}
+@media (max-height:500px){header{display:none}.wrap{padding-top:6px}.title{font-size:19px;margin:4px 0 8px}
+nav{height:calc(50px + env(safe-area-inset-bottom,0px));padding-top:3px}nav button{flex-direction:row;justify-content:center;gap:6px;min-height:40px}nav .badge{position:static}
+#cartbar{bottom:calc(50px + env(safe-area-inset-bottom,0px))}
+.ticket{padding:10px 12px}.ticket .no{font-size:20px}.ticket .item{padding:5px 0;font-size:15px}.ticket .big{min-height:44px}}
 </style>
 </head><body>
 <div class="wrap">
@@ -114,7 +123,7 @@ function defaults(){
  return{cats:cats.map(([id,name])=>({id,name})),items,addons:[{id:"oat",n:"Oat milk",p:2},{id:"oreo",n:"Oreo",p:1}]};
 }
 
-let menu=defaults(),days={},tab="order",cat="all",cart=[],range="today",from="",to="",odate="",filter="all",openId="",ready=false,saving=false,armed="";
+let menu=defaults(),days={},tab="order",cat="all",cart=[],expenses=[],range="today",from="",to="",odate="",filter="all",openId="",ready=false,saving=false,armed="";
 let form={name:"",method:"堂食",pay:"现金",paid:"yes",fee:"",disc:"",memo:"",got:""};
 const DRAFT="wakee-draft";
 
@@ -159,6 +168,7 @@ async function start(){
   const storedMenu=await getSetting("menu");
   const storedOrders=await readAll("orders");
   if(storedMenu)menu=storedMenu;
+  expenses=(await getSetting("expenses"))||[];
   if(storedOrders.length){days={};for(const o of storedOrders){const day=o.day||dkey(new Date(o.at));(days[day]||(days[day]={orders:{}})).orders[o.id]=o;}}
   // 一次性迁移旧版 LocalStorage；迁移成功后保留旧数据作为额外保险，不自动删除。
   if(!storedMenu&&!storedOrders.length){
@@ -167,7 +177,7 @@ async function start(){
   }
   ready=true;
   navigator.storage?.persist?.().catch(()=>{});
-  if(!$("#note").textContent){note("本机储存已就绪");offline().then(ok=>{if($("#note").textContent==="本机储存已就绪")note(ok?"本机储存已就绪 · 离线可用":"本机储存已就绪 · 离线功能未启用（需要放到 https 网址上）")})}
+  if(!$("#note").textContent){note("本机储存已就绪");offline().then(ok=>{if($("#note").textContent==="本机储存已就绪"){note(ok?"本机储存已就绪 · 离线可用":"本机储存已就绪 · 离线功能未启用（需要放到 https 网址上）");if(ok)setTimeout(()=>note(""),3000)}})}
   else offline();
  }catch(e){ready=false;note("本机数据库无法启动：请使用最新版 Safari，并检查网站储存权限。当前不能安全接收新订单。");}
  render();
@@ -236,10 +246,10 @@ function kitchenView(){
  if(!ready)return'<div class="empty">连接资料中…</div>';
  const today=dkey(new Date()),list=pending();
  const done=withDay().filter(o=>o.day===today&&!o.void&&o.done).sort((a,b)=>(b.doneAt||b.at)-(a.doneAt||a.at)).slice(0,6);
- return`<h2 class="title">厨房<span class="pill">${list.length} 单等待中</span></h2><div class="tickets">${list.map(o=>`<div class="panel ticket"><div class="row"><span class="no">${no(o)}</span><span class="tag">${Math.max(0,Math.floor((Date.now()-o.at)/60000))} 分钟</span></div>
+ return`<h2 class="title">厨房<span class="pill">${list.length} 单等待中</span></h2>${list.length>1?`<div class="todo" aria-label="待做合计">${group(list.flatMap(o=>o.items.map(i=>[i.n+(i.adds.length?" +"+i.adds.join(", "):""),i.q]))).sort((a,b)=>b[1]-a[1]).map(([n,q])=>`<span>${esc(n)} × ${q}</span>`).join("")}</div>`:""}<div class="tickets">${list.map(o=>`<div class="panel ticket"><div class="row"><span class="no">${no(o)}</span><span class="tag">${Math.max(0,Math.floor((Date.now()-o.at)/60000))} 分钟</span></div>
  <p style="margin:6px 0"><small>${o.day===today?"":o.day+" · "}${esc(o.method)} · ${hm(o.at)} ${esc(o.name)}</small> ${o.paid?"":'<span class="tag u">未付款</span>'}</p>
- ${o.items.map(i=>`<div class="item"><span>${i.q}×</span><span>${esc(i.n)}${i.adds.length?`<br><small>+${esc(i.adds.join(", "))}</small>`:""}</span></div>`).join("")}
- ${o.memo?`<div class="note" style="margin:10px 0 0">备注：${esc(o.memo)}</div>`:""}
+ <div class="items">${o.items.map(i=>`<div class="item"><span>${i.q}×</span><span>${esc(i.n)}${i.adds.length?`<br><small>+${esc(i.adds.join(", "))}</small>`:""}</span></div>`).join("")}
+ ${o.memo?`<div class="note" style="margin:10px 0 0">备注：${esc(o.memo)}</div>`:""}</div>
  <button class="primary big" data-act="done" data-id="${o.id}" data-day="${o.day}">✓ 完成 ${no(o)}</button></div>`).join("")||'<div class="empty">目前没有待做的订单</div>'}</div>
  ${done.length?`<div class="panel" style="margin-top:14px"><b>刚完成</b>${done.map(o=>`<div class="row line"><span style="min-width:0"><b>${no(o)}</b> <small>${esc(itemText(o))}</small></span><button data-act="undo" data-id="${o.id}" data-day="${o.day}" style="flex:none">撤回</button></div>`).join("")}</div>`:""}`;
 }
@@ -271,18 +281,41 @@ function bars(title,rows,fmt){const max=Math.max(1,...rows.map(r=>r[1]));
 function reportView(){
  const os=inRange().filter(o=>!o.void),sales=os.reduce((s,o)=>s+o.total,0),lines=os.flatMap(o=>o.items);
  const n=lines.reduce((s,l)=>s+l.q,0),unpaid=os.filter(o=>!o.paid).reduce((s,o)=>s+o.total,0);
+ const exp=rangeExpenses(),spent=exp.reduce((s,x)=>s+x.amt,0),types=group(os.map(o=>[o.method,o.total]));
  const stat=(l,v)=>`<div class="stat"><small>${l}</small><div>${v}</div></div>`;
  return`<div class="chips">${[["today","今天"],["yest","昨天"],["week","近7天"],["month","本月"],["all","全部"],["custom","自选"]].map(([k,t])=>`<button data-act="range" data-id="${k}" aria-pressed="${range===k}">${t}</button>`).join("")}</div>
  ${range==="custom"?`<div class="form"><label>从<input type="date" id="from" value="${bounds()[0]}"></label><label>到<input type="date" id="to" value="${bounds()[1]}"></label></div>`:""}
- <div class="stats">${stat("营业额（含未付款）",rm(sales))}${stat("已收款",rm(sales-unpaid))}${stat("未收款",rm(unpaid))}${stat("订单数",os.length)}${stat("售出杯数",n)}${stat("平均每单",rm(os.length?sales/os.length:0))}${stat("外送费合计",rm(os.reduce((s,o)=>s+o.fee,0)))}${stat("折扣合计",rm(os.reduce((s,o)=>s+o.disc,0)))}</div>
+ <div class="stats">${stat("营业额（含未付款）",rm(sales))}${stat("已收款",rm(sales-unpaid))}${stat("未收款",rm(unpaid))}${stat("订单数",os.length)}${stat("售出杯数",n)}${stat("支出",rm(spent))}${stat("营业额减支出",(sales<spent?"− ":"")+rm(Math.abs(sales-spent)))}${stat("平均每单",rm(os.length?sales/os.length:0))}${stat("外送费合计",rm(os.reduce((s,o)=>s+o.fee,0)))}${stat("折扣合计",rm(os.reduce((s,o)=>s+o.disc,0)))}</div>
  <div class="cols" style="margin-top:12px">
  ${bars("每日营业额",group(os.map(o=>[o.day,o.total])),rm)}
  ${bars("热销饮品（杯）",group(lines.map(l=>[l.n,l.q])).sort((a,b)=>b[1]-a[1]).slice(0,10),v=>v)}
  ${bars("分类销售额（不含外送费、折扣前）",group(lines.map(l=>[l.c,l.q*l.u])).sort((a,b)=>b[1]-a[1]),rm)}
  ${bars("付款方式",group(os.map(o=>[o.pay,o.total])),rm)}
  ${bars("下单时段（单）",group(os.map(o=>[pad(new Date(o.at).getHours())+":00",1])).sort(),v=>v)}
- <button data-act="csv">导出这段时间的订单（CSV）</button>
+ ${bars("订单类型",types,rm)}
+ <div class="panel"><b>支出</b>
+ <div class="exp"><input id="ex-n" aria-label="支出项目" placeholder="项目（牛奶、杯子…）"><input id="ex-a" aria-label="金额 RM" placeholder="RM" type="number" min="0" step="0.1" inputmode="decimal"><button class="primary" data-act="addexp"${ready?"":" disabled"}>记录</button></div>
+ <small style="color:var(--muted)">记在今天</small>
+ ${exp.map(x=>`<div class="row line"><span>${esc(x.name)}<br><small>${x.day}</small></span><span>${rm(x.amt)} <button data-act="delexp" data-id="${x.id}">${armed===x.id?"确认?":"删"}</button></span></div>`).join("")||'<div class="empty">这段时间没有记录支出</div>'}</div>
+ <div class="panel"><b>导出</b><p style="color:var(--muted);margin:4px 0 0">按上面选的时间范围</p><div class="export"><button class="primary" data-act="summary">收档总结（图片）</button><button data-act="csv">订单（CSV）</button><button data-act="itemcsv">商品销售（CSV）</button><button data-act="expcsv">支出（CSV）</button></div></div>
  <div class="panel"><b>备份</b><p style="color:var(--muted);margin:6px 0 10px">记录只存在这台设备上，建议每天收档后备份一次。</p><div class="chips"><button data-act="backup">下载备份</button><button data-act="restore">从备份恢复</button></div></div></div>`;
+}
+const rangeExpenses=()=>{const[a,b]=bounds();return expenses.filter(x=>x.day>=a&&x.day<=b).sort((x,y)=>y.at-x.at)};
+function setExpenses(next){queue(async()=>{const list=next(expenses);await putSetting("expenses",list);expenses=list;render()}).catch(()=>toast("支出保存失败，请再试"))}
+const csvText=rows=>"\ufeff"+rows.map(r=>r.map(v=>{let t=String(v??"");if(/^[=+\-@]/.test(t))t="'"+t;return'"'+t.replace(/"/g,'""')+'"'}).join(",")).join("\n");
+const rangeName=()=>{const[a,b]=bounds();return range==="all"?"全部":a===b?a:a+" 至 "+b};
+function itemCsv(){const m=new Map();inRange().filter(o=>!o.void).forEach(o=>o.items.forEach(i=>{const k=i.c+"|"+i.n,v=m.get(k)||[i.c,i.n,0,0];v[2]+=i.q;v[3]+=i.q*i.u;m.set(k,v)}));
+ saveFile("wakee-whisk-items-"+dkey(new Date())+".csv",csvText([["分类","饮品","杯数","金额（折扣前）"],...[...m.values()].sort((a,b)=>b[2]-a[2])]),"text/csv")}
+function expCsv(){saveFile("wakee-whisk-expenses-"+dkey(new Date())+".csv",csvText([["日期","项目","金额"],...rangeExpenses().map(x=>[x.day,x.name,x.amt])]),"text/csv")}
+function summary(){
+ const os=inRange().filter(o=>!o.void),sum=a=>a.reduce((s,o)=>s+o.total,0),sales=sum(os),spent=rangeExpenses().reduce((s,x)=>s+x.amt,0),lines=os.flatMap(o=>o.items);
+ const rows=[["h","收款"],["营业额（含未付款）",rm(sales)],...group(os.filter(o=>o.paid).map(o=>[o.pay,o.total])).map(([k,v])=>[k,rm(v)]),["未收款",rm(sum(os.filter(o=>!o.paid)))],["支出",rm(spent)],["营业额减支出",(sales<spent?"− ":"")+rm(Math.abs(sales-spent))],
+  ["h",`订单 ${os.length} 单 · ${lines.reduce((s,l)=>s+l.q,0)} 杯`],...group(lines.map(l=>[l.n,l.q])).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,"× "+v])];
+ const c=document.createElement("canvas"),W=750,H=190+rows.length*50;c.width=W;c.height=H;const g=c.getContext("2d"),font=(n,b)=>g.font=`${b?700:400} ${n}px system-ui,"PingFang SC",sans-serif`;
+ g.fillStyle="#fff";g.fillRect(0,0,W,H);g.fillStyle="#3f7560";font(38,1);g.fillText("WAKEE WHISK",48,70);g.fillStyle="#1f2a23";font(26);g.fillText("收档总结 · "+rangeName(),48,116);
+ let y=180;for(const[k,v]of rows){if(k==="h"){g.fillStyle="#3f7560";font(28,1);g.fillText(v,48,y);g.fillRect(48,y+14,W-96,2)}else{g.fillStyle="#1f2a23";font(26);g.textAlign="right";g.fillText(v,W-48,y);const room=W-116-g.measureText(v).width;g.textAlign="left";g.fillText(k,48,y,room)}y+=50}
+ const bin=atob(c.toDataURL("image/png").split(",")[1]);
+ saveFile("wakee-whisk-summary-"+dkey(new Date())+".png",Uint8Array.from(bin,ch=>ch.charCodeAt(0)),"image/png");
 }
 async function exportCsv(){
  const q=v=>{let s=String(v??"");if(/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
@@ -301,13 +334,13 @@ async function saveFile(filename,data,type){
  }
  const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=filename;document.body.appendChild(a);a.click();a.remove();
 }
-function backup(){saveFile("wakee-whisk-backup-"+dkey(new Date())+".json",JSON.stringify({menu,days}),"application/json")}
+function backup(){saveFile("wakee-whisk-backup-"+dkey(new Date())+".json",JSON.stringify({menu,days,expenses}),"application/json")}
 function restore(){
  const i=document.createElement("input");i.type="file";i.accept=".json,application/json";
  i.onchange=async()=>{try{
   const d=JSON.parse(await i.files[0].text());if(!d.days||!d.menu?.items)throw 0;
   if(!confirm("恢复备份会以备份内容替换本机现有菜单和订单。建议先下载当前备份。确定继续吗？"))return;
-  await replaceAllData(d.menu,d.days);menu=d.menu;days=d.days;render();toast("备份已恢复");
+  await replaceAllData(d.menu,d.days);if(Array.isArray(d.expenses)){await putSetting("expenses",d.expenses);expenses=d.expenses}menu=d.menu;days=d.days;render();toast("备份已恢复");
  }catch(e){toast("这个文件不是有效的备份")}};
  i.click();
 }
@@ -336,7 +369,7 @@ $("#cartbtn").onclick=()=>$("#cart").classList.add("open");
 document.addEventListener("click",e=>{
  const b=e.target.closest("[data-act]");if(!b)return;
  const{act,id,k,f,day}=b.dataset,l=cart[k];
- if(act!=="void"&&act!=="del")armed="";
+ if(act!=="void"&&act!=="del"&&act!=="delexp")armed="";
  if(act==="tab"){tab=id;render()}
  else if(act==="cat"){cat=id;render()}
  else if(act==="add"){const i=menu.items.find(x=>x.id===id),hit=cart.find(x=>x.id===id&&!x.adds.length);
@@ -360,6 +393,12 @@ document.addEventListener("click",e=>{
  else if(act==="range"){range=id;render()}
  else if(act==="csv")exportCsv();
  else if(act==="backup")backup();
+ else if(act==="summary")summary();
+ else if(act==="itemcsv")itemCsv();
+ else if(act==="expcsv")expCsv();
+ else if(act==="addexp"){const name=$("#ex-n").value.trim(),amt=parseFloat($("#ex-a").value);if(!name||!(amt>0))return toast("请填项目和金额");
+  setExpenses(l=>[...l,{id:uid(),name,amt,at:Date.now(),day:dkey(new Date())}])}
+ else if(act==="delexp"){if(armed===id){armed="";setExpenses(l=>l.filter(x=>x.id!==id))}else{armed=id;render()}}
  else if(act==="restore")restore();
  else if(act==="off"){const i=menu.items.find(x=>x.id===id);i.off=!i.off;saveMenu();render()}
  else if(act==="del"){if(armed===id){armed="";menu.items=menu.items.filter(x=>x.id!==id);saveMenu();render()}else{armed=id;render()}}
