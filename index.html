@@ -12,7 +12,7 @@
 <meta name="claude:search" content="Wakee Whisk 饮品店的店主自用点单系统（POS）。可点单收款、管理订单、查看营业额和热销饮品报表、编辑菜单。">
 <style>
 /* 布局：顶部品牌 + 分类点单（手机为单栏+底部结账条，宽屏右侧固定购物单） */
-:root{--bg:#fbfaf4;--card:#fffef9;--fg:#263329;--muted:#758074;--line:#e6e8dc;--green:#547a52;--on:#fff;--soft:#edf2e6;--red:#547a52;--warn:#8a6a28;--warnbg:#f7f0dc;color-scheme:light}
+:root{--bg:#f2f4f1;--card:#ffffff;--fg:#1f2a23;--muted:#758074;--line:#e6e8dc;--green:#3f7560;--on:#fff;--soft:#edf2e6;--red:#3f7560;--warn:#8a6a28;--warnbg:#f7f0dc;color-scheme:light}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font:15px/1.45 Inter,system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 .wrap{max-width:1240px;margin:0 auto;padding-block:14px 150px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -58,10 +58,35 @@ label{font-size:12px;color:var(--muted);display:grid;gap:3px;min-width:0}
 .empty{color:var(--muted);text-align:center;padding:28px 0}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:99px;z-index:9;width:max-content;max-width:90%}
 .edit{display:grid;grid-template-columns:minmax(0,1fr) 76px auto auto;gap:6px;margin-bottom:6px;align-items:center}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+header h1{text-align:left;letter-spacing:.06em}header p{text-align:left;margin:0}
+#more{width:48px;height:48px;font-size:22px;background:var(--green);color:var(--on);border:0;border-radius:12px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:4;margin:0;background:var(--card);border-top:1px solid var(--line);border-bottom:0;justify-content:center;flex-wrap:nowrap;height:calc(68px + env(safe-area-inset-bottom,0px));padding:6px 8px env(safe-area-inset-bottom,0px)}
+nav button{position:relative;max-width:150px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;border:0;border-radius:12px;padding:6px 0}
+nav button[aria-pressed=true]{background:var(--soft)}
+nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.badge{display:inline-block;min-width:20px;border-radius:99px;background:#a8342a;color:#fff;font-size:11px;font-weight:700;line-height:20px;text-align:center;padding:0 5px}
+nav .badge{position:absolute;top:0;left:calc(50% + 6px)}
+#cartbar{bottom:calc(68px + env(safe-area-inset-bottom,0px));padding-bottom:10px}
+#toast{bottom:calc(152px + env(safe-area-inset-bottom,0px))}
+.title{font-size:28px;color:var(--fg);letter-spacing:0;margin:8px 0 14px;align-items:center}
+.pill{font-size:13px;font-weight:700;border-radius:99px;padding:6px 12px;background:var(--warnbg);color:var(--warn)}
+.tickets{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;align-items:start}
+.ticket{border-radius:18px;padding:16px}.ticket .no{font-size:26px;font-weight:800}
+.ticket .item{display:grid;grid-template-columns:44px 1fr;padding:9px 0;border-bottom:1px dashed var(--line);font-weight:700;font-size:17px}
+.big{width:100%;margin-top:12px;min-height:56px;font-size:17px;font-weight:700;border-radius:12px}
+.tag.u{background:#fbeae7;color:#a8342a}
+.datebar{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:8px;margin-bottom:12px}.datebar input{text-align:center;border-radius:14px}
+.filters button{border-radius:99px;font-weight:700;min-height:44px;padding:8px 18px}
+.receipt{background:var(--card);border:1px solid var(--line);border-radius:18px;margin-top:10px;overflow:hidden}
+.receipt>button{width:100%;border:0;background:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;padding:14px 16px}
+.receipt small{color:var(--muted)}.receipt .detail{padding:0 16px 14px;border-top:1px solid var(--line)}
+.receipt.void{opacity:.55}
+@media (min-width:800px){#cart{max-height:calc(100vh - 110px)}}
 </style>
 </head><body>
 <div class="wrap">
-<header><h1>WAKEE WHISK</h1><p>店主点单台 · <span id="today"></span></p></header>
+<header><div><h1>WAKEE WHISK</h1><p>店主点单台 · <span id="today"></span></p></div><button id="more" data-act="tab" data-id="menu" aria-label="编辑菜单">☰</button></header>
 <nav id="nav"></nav>
 <div id="note" class="note" hidden></div>
 <main id="main"></main>
@@ -89,8 +114,8 @@ function defaults(){
  return{cats:cats.map(([id,name])=>({id,name})),items,addons:[{id:"oat",n:"Oat milk",p:2},{id:"oreo",n:"Oreo",p:1}]};
 }
 
-let menu=defaults(),days={},tab="order",cat="all",cart=[],range="today",from="",to="",odate="",db=null,ready=false,saving=false,armed="";
-let form={name:"",method:"自取",pay:"现金",paid:"yes",fee:"",disc:"",memo:"",got:""};
+let menu=defaults(),days={},tab="order",cat="all",cart=[],range="today",from="",to="",odate="",filter="all",openId="",ready=false,saving=false,armed="";
+let form={name:"",method:"堂食",pay:"现金",paid:"yes",fee:"",disc:"",memo:"",got:""};
 const DRAFT="wakee-draft";
 
 /* ---------- Phase 01：IndexedDB 本地优先储存 ---------- */
@@ -173,7 +198,7 @@ function renderCart(){
  ${lines||'<div class="empty">点选饮品即可加入订单</div>'}
  <div class="form">
  <label style="grid-column:1/-1">顾客名字 / 电话<input id="f-name" data-f="name" value="${esc(form.name)}"></label>
- <label>取餐方式<select id="f-method" data-f="method">${opts(["自取","外送"],form.method)}</select></label>
+ <label>取餐方式<select id="f-method" data-f="method">${opts(["堂食","自取","外送"],form.method)}</select></label>
  <label>外送费 RM<input id="f-fee" data-f="fee" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(form.fee)}"${form.method==="外送"?"":" disabled"}></label>
  <label>付款方式<select id="f-pay" data-f="pay">${opts(["现金","TNG / DuitNow","银行转账"],form.pay)}</select></label>
  <label>付款状态<select id="f-paid" data-f="paid">${opts([["yes","已付款"],["no","未付款"]],form.paid)}</select></label>
@@ -195,25 +220,43 @@ async function submit(){
   items:cart.map(l=>({n:l.n,c:l.cn,q:l.q,u:unit(l),adds:l.adds.map(a=>a.n)}))};
  try{
   await saveOrder(day,o);
-  cart=[];form={name:"",method:"自取",pay:"现金",paid:"yes",fee:"",disc:"",memo:"",got:""};toast(`订单 #${o.no} 已保存 · ${rm(o.total)}`);
+  cart=[];form={name:"",method:"堂食",pay:"现金",paid:"yes",fee:"",disc:"",memo:"",got:""};toast(`订单 #${o.no} 已保存 · ${rm(o.total)}`);
   saving=false;render();
  }catch(e){saving=false;renderCart();toast("保存失败，订单还在，请再按一次")}
 }
 
-/* ---------- 订单 ---------- */
-function ordersView(){
- const day=odate||dkey(new Date()),list=Object.values(days[day]?.orders||{}).sort((a,b)=>b.at-a.at);
- return`<label>日期<input type="date" id="odate" value="${day}"></label><h2>订单记录<span>${list.filter(o=>!o.void).length} 单</span></h2>`+
- (list.map(o=>`<div class="panel order-card${o.void?" void":""}"><div class="row"><b>#${o.no} · ${pad(new Date(o.at).getHours())}:${pad(new Date(o.at).getMinutes())} ${esc(o.name)}</b><b>${rm(o.total)}</b></div>
- <div class="chips" style="margin-top:6px">${o.void?'<span class="tag w">已作废</span>':`<span class="tag${o.done?"":" w"}">${o.done?"已完成":"制作中"}</span><span class="tag${o.paid?"":" w"}">${o.paid?"已付款":"未付款"}</span>`}<span class="tag">${esc(o.method)} · ${esc(o.pay)}</span></div>
- <ul>${o.items.map(i=>`<li>${esc(i.n)} × ${i.q}${i.adds.length?` <small>(+${esc(i.adds.join(", "))})</small>`:""}</li>`).join("")}</ul>
- ${o.memo?`<div>备注：${esc(o.memo)}</div>`:""}${o.fee||o.disc?`<small>外送费 ${rm(o.fee)} · 折扣 ${rm(o.disc)}</small>`:""}
- <div class="chips" style="margin-top:8px">${o.void?`<button data-act="flag" data-f="void" data-id="${o.id}">恢复订单</button>`:`<button data-act="flag" data-f="done" data-id="${o.id}">${o.done?"改回制作中":"标记完成"}</button><button data-act="flag" data-f="paid" data-id="${o.id}">${o.paid?"改为未付款":"确认收款"}</button><button data-act="void" data-id="${o.id}">${armed===o.id?"再按一次确认作废":"作废"}</button>`}</div></div>`).join("")||'<div class="empty">这一天还没有订单</div>');
+/* ---------- 厨房与单据 ---------- */
+const no=o=>"#"+String(o.no).padStart(3,"0");
+const hm=t=>pad(new Date(t).getHours())+":"+pad(new Date(t).getMinutes());
+const withDay=()=>Object.entries(days).flatMap(([day,d])=>Object.values(d.orders||{}).map(o=>({...o,day})));
+const pending=()=>withDay().filter(o=>!o.void&&!o.done).sort((a,b)=>a.at-b.at);
+const unpaidToday=()=>Object.values(days[dkey(new Date())]?.orders||{}).filter(o=>!o.void&&!o.paid).length;
+const itemText=o=>o.items.map(i=>`${i.n}${i.adds.length?" (+"+i.adds.join(", ")+")":""} ×${i.q}`).join(", ");
+function kitchenView(){
+ if(!ready)return'<div class="empty">连接资料中…</div>';
+ const today=dkey(new Date()),list=pending();
+ const done=withDay().filter(o=>o.day===today&&!o.void&&o.done).sort((a,b)=>(b.doneAt||b.at)-(a.doneAt||a.at)).slice(0,6);
+ return`<h2 class="title">厨房<span class="pill">${list.length} 单等待中</span></h2><div class="tickets">${list.map(o=>`<div class="panel ticket"><div class="row"><span class="no">${no(o)}</span><span class="tag">${Math.max(0,Math.floor((Date.now()-o.at)/60000))} 分钟</span></div>
+ <p style="margin:6px 0"><small>${o.day===today?"":o.day+" · "}${esc(o.method)} · ${hm(o.at)} ${esc(o.name)}</small> ${o.paid?"":'<span class="tag u">未付款</span>'}</p>
+ ${o.items.map(i=>`<div class="item"><span>${i.q}×</span><span>${esc(i.n)}${i.adds.length?`<br><small>+${esc(i.adds.join(", "))}</small>`:""}</span></div>`).join("")}
+ ${o.memo?`<div class="note" style="margin:10px 0 0">备注：${esc(o.memo)}</div>`:""}
+ <button class="primary big" data-act="done" data-id="${o.id}" data-day="${o.day}">✓ 完成 ${no(o)}</button></div>`).join("")||'<div class="empty">目前没有待做的订单</div>'}</div>
+ ${done.length?`<div class="panel" style="margin-top:14px"><b>刚完成</b>${done.map(o=>`<div class="row line"><span style="min-width:0"><b>${no(o)}</b> <small>${esc(itemText(o))}</small></span><button data-act="undo" data-id="${o.id}" data-day="${o.day}" style="flex:none">撤回</button></div>`).join("")}</div>`:""}`;
 }
-function flag(id,f){
- const day=odate||dkey(new Date()),old=days[day]?.orders?.[id];if(!old)return;
- const o={...old,[f]:!old[f]};
- saveOrder(day,o).then(()=>{if(!db)render()}).catch(()=>toast("更新失败，请再试"));
+function ordersView(){
+ const today=dkey(new Date()),day=odate||today,all=Object.values(days[day]?.orders||{}).sort((a,b)=>b.at-a.at);
+ const unpaid=all.filter(o=>!o.void&&!o.paid).length;
+ const list=all.filter(o=>filter==="all"||(!o.void&&(filter==="paid")===o.paid));
+ const btn=(act,o,text,extra="")=>`<button data-act="${act}" data-id="${o.id}" data-day="${day}" ${extra}>${text}</button>`;
+ return`<h2 class="title">单据</h2><div class="datebar"><button data-act="day" data-id="-1" aria-label="前一天">‹</button><input type="date" id="odate" aria-label="日期" value="${day}"><button data-act="day" data-id="1" aria-label="后一天"${day>=today?" disabled":""}>›</button></div>
+ <div class="chips filters">${[["all","全部"],["paid","已付款"],["unpaid","未付款"]].map(([k,t])=>`<button data-act="filter" data-id="${k}" aria-pressed="${filter===k}">${t}${k==="unpaid"&&unpaid?` <span class="badge">${unpaid}</span>`:""}</button>`).join("")}</div>`+
+ (list.map(o=>`<div class="receipt${o.void?" void":""}"><button data-act="open" data-id="${o.id}" aria-expanded="${openId===o.id}"><b>${no(o)}</b><span><span>${esc(itemText(o))}</span><br><small>${hm(o.at)} · ${esc(o.method)} ${esc(o.name)}</small></span><span style="text-align:right"><b>${rm(o.total)}</b><br><span class="tag${o.void?" w":o.paid?"":" u"}">${o.void?"已作废":o.paid?esc(o.pay):"未付款"}</span></span></button>
+ ${openId===o.id?`<div class="detail">${o.memo?`<p>备注：${esc(o.memo)}</p>`:""}${o.fee||o.disc?`<p><small>外送费 ${rm(o.fee)} · 折扣 ${rm(o.disc)}</small></p>`:""}
+ <div class="chips" style="margin-top:12px">${o.void?btn("unvoid",o,"恢复订单"):
+ (o.paid?btn("unpay",o,"改为未付款"):["现金","TNG / DuitNow","银行转账"].map(p=>btn("pay",o,"收款："+p,`data-f="${p}" class="primary"`)).join(""))+btn(o.done?"undo":"done",o,o.done?"改回制作中":"标记完成")+btn("void",o,armed===o.id?"再按一次确认作废":"作废")}</div></div>`:""}</div>`).join("")||'<div class="empty">没有订单</div>');
+}
+function update(day,id,patch){
+ queue(async()=>{const old=days[day]?.orders?.[id];if(!old)return;const o={...old,...patch};await persistOrder(day,o);days[day].orders[id]=o;render()}).catch(()=>toast("更新失败，请再试"));
 }
 
 /* ---------- 报表 ---------- */
@@ -281,16 +324,18 @@ function menuView(){
 /* ---------- 画面与事件 ---------- */
 function render(){
  $("#today").textContent=new Date().toLocaleDateString("zh-CN",{month:"long",day:"numeric",weekday:"short"});
- $("#nav").innerHTML=[["order","点单"],["orders","订单"],["report","报表"],["menu","菜单"]].map(([k,t])=>`<button data-act="tab" data-id="${k}" aria-pressed="${tab===k}">${t}</button>`).join("");
+ const icon={order:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M10 9v11"/>',kitchen:'<path d="M4 17h16M5 17a7 7 0 0 1 14 0M12 10V7M10 7h4M6 20h12"/>',orders:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',report:'<path d="M4 20h16M7 16v-5M12 16V5M17 16v-8"/>'};
+ const count={kitchen:pending().length,orders:unpaidToday()};
+ $("#nav").innerHTML=[["order","点单"],["kitchen","厨房"],["orders","单据"],["report","销售"]].map(([k,t])=>`<button data-act="tab" data-id="${k}" aria-pressed="${tab===k}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon[k]}</svg>${t}${count[k]?`<span class="badge">${count[k]}</span>`:""}</button>`).join("");
  const open=$("#cart")?.classList.contains("open");
- $("#main").innerHTML={order:orderView,orders:ordersView,report:reportView,menu:menuView}[tab]();
+ $("#main").innerHTML={order:orderView,kitchen:kitchenView,orders:ordersView,report:reportView,menu:menuView}[tab]();
  $("#cartbar").hidden=tab!=="order";
  if(tab==="order"){if(open)$("#cart").classList.add("open");renderCart()}
 }
 $("#cartbtn").onclick=()=>$("#cart").classList.add("open");
 document.addEventListener("click",e=>{
  const b=e.target.closest("[data-act]");if(!b)return;
- const{act,id,k,f}=b.dataset,l=cart[k];
+ const{act,id,k,f,day}=b.dataset,l=cart[k];
  if(act!=="void"&&act!=="del")armed="";
  if(act==="tab"){tab=id;render()}
  else if(act==="cat"){cat=id;render()}
@@ -303,8 +348,15 @@ document.addEventListener("click",e=>{
  else if(act==="clear"){cart=[];renderCart()}
  else if(act==="close")$("#cart").classList.remove("open");
  else if(act==="submit")submit();
- else if(act==="flag")flag(id,f);
- else if(act==="void"){if(armed===id){armed="";flag(id,"void")}else{armed=id;render()}}
+ else if(act==="done")update(day,id,{done:true,doneAt:Date.now()});
+ else if(act==="undo")update(day,id,{done:false});
+ else if(act==="pay")update(day,id,{paid:true,pay:f});
+ else if(act==="unpay")update(day,id,{paid:false});
+ else if(act==="unvoid")update(day,id,{void:false});
+ else if(act==="void"){if(armed===id){armed="";update(day,id,{void:true})}else{armed=id;render()}}
+ else if(act==="open"){openId=openId===id?"":id;render()}
+ else if(act==="filter"){filter=id;render()}
+ else if(act==="day"){const d=new Date((odate||dkey(new Date()))+"T12:00");d.setDate(d.getDate()+ +id);odate=dkey(d);if(odate>=dkey(new Date()))odate="";render()}
  else if(act==="range"){range=id;render()}
  else if(act==="csv")exportCsv();
  else if(act==="backup")backup();
@@ -325,6 +377,7 @@ document.addEventListener("change",e=>{
  else if(m){const i=menu.items.find(x=>x.id===id),v=m==="p"?parseFloat(t.value):t.value.trim();if(m==="p"?v>=0:v){i[m]=v;saveMenu()}}
  else if(a){const v=parseFloat(t.value);if(v>=0){menu.addons.find(x=>x.id===a).p=v;saveMenu()}}
 });
+setInterval(()=>{if(tab==="kitchen")render()},30000);
 start();
 </script>
 </body></html>
