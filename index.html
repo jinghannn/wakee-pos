@@ -88,7 +88,7 @@ nav .badge{position:absolute;top:0;left:calc(50% + 6px)}
 .todo{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.todo span{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-weight:600}
 .export{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}.export .primary{grid-column:1/-1;min-height:56px;font-weight:700}
 .exp{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:6px;margin-top:10px}
-@media (max-height:500px){header{display:none}.wrap{padding-top:6px}.title{font-size:19px;margin:4px 0 8px}
+@media (max-height:500px){header{justify-content:flex-end;margin-bottom:4px}header>div{display:none}#more{width:40px;height:36px;min-height:36px}.wrap{padding-top:6px}.title{font-size:19px;margin:4px 0 8px}
 nav{height:calc(50px + env(safe-area-inset-bottom,0px));padding-top:3px}nav button{flex-direction:row;justify-content:center;gap:6px;min-height:40px}nav .badge{position:static}
 #cartbar{bottom:calc(50px + env(safe-area-inset-bottom,0px))}
 .ticket{padding:10px 12px}.ticket .no{font-size:20px}.ticket .item{padding:5px 0;font-size:15px}.ticket .big{min-height:44px}}
@@ -121,6 +121,15 @@ details{margin-top:8px}summary{color:var(--muted);padding:6px 0;cursor:pointer}d
 #cart{position:static;max-height:none;min-height:0;height:100%;display:flex;flex-direction:column;overflow:auto}
 #cart>*{flex:none}#cart .lines{flex:1 0 90px;height:90px;overflow:auto}}
 .muted{color:var(--muted)}#toast{z-index:30}
+#paybox .modal{width:min(100%,520px)}
+.due{background:var(--soft);border-radius:16px;text-align:center;padding:12px}.due b{display:block;font-size:38px;color:var(--green);line-height:1.2}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--soft);border-radius:99px;padding:5px;margin:12px 0}
+.tabs button{border:0;background:none;border-radius:99px;min-height:48px;padding:4px;font-weight:700}.tabs button[aria-pressed=true]{background:var(--green);color:var(--on)}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 10px}.quick button{min-height:48px;padding:4px}.quick button[aria-pressed=true]{border:2px solid var(--green);background:var(--soft);font-weight:700}
+.changebox{display:flex;justify-content:space-between;align-items:center;background:var(--soft);border-radius:12px;padding:10px 14px;margin-top:10px}
+.qr{display:block;max-width:100%;max-height:36vh;margin:0 auto;border-radius:12px}
+.addrow{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:6px;margin-bottom:6px}
+.qrset{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.qrset img{width:64px;height:64px;object-fit:contain;border:1px solid var(--line);border-radius:8px}
 .drink .zh{display:block;font-size:12.5px;font-weight:400;margin-top:2px}
 .cathead{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px auto;gap:6px;margin:22px 0 8px}.cathead input{font-weight:700;color:var(--green)}
 .itemrow{margin-bottom:8px;padding:10px}.itemrow .names{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px}
@@ -165,7 +174,7 @@ function defaults(){
  return{cats:cats.map(([id,name])=>({id,name})),items,addons:[{id:"oat",n:"Oat milk",p:2},{id:"oreo",n:"Oreo",p:1}]};
 }
 
-let menu=defaults(),days={},tab="order",cat="all",cart=[],query="",changing=false,editing=null,extra=false,expenses=[],range="today",from="",to="",odate="",filter="all",openId="",ready=false,saving=false,armed="";
+let menu=defaults(),days={},tab="order",cat="all",cart=[],pm=null,qr={},query="",changing=false,editing=null,extra=false,expenses=[],range="today",from="",to="",odate="",filter="all",openId="",ready=false,saving=false,armed="";
 let form={name:"",method:"堂食",pay:"现金",paid:"yes",fee:"",memo:"",got:""};
 const DRAFT="wakee-draft";
 
@@ -211,6 +220,7 @@ async function start(){
   const storedOrders=await readAll("orders");
   if(storedMenu)menu=storedMenu;
   expenses=(await getSetting("expenses"))||[];
+  qr=(await getSetting("qr"))||{};
   if(storedOrders.length){days={};for(const o of storedOrders){const day=o.day||dkey(new Date(o.at));(days[day]||(days[day]={orders:{}})).orders[o.id]=o;}}
   // 一次性迁移旧版 LocalStorage；迁移成功后保留旧数据作为额外保险，不自动删除。
   if(!storedMenu&&!storedOrders.length){
@@ -252,26 +262,52 @@ function renderCart(){
  <div class="row" style="margin-top:6px;flex-wrap:wrap"><div class="chips">${l.milk?menu.addons.map(a=>`<button data-act="addon" data-k="${k}" data-id="${esc(a.id)}" aria-pressed="${l.adds.some(x=>x.id===a.id)}">+${esc(a.n)} ${a.p}</button>`).join(""):""}</div>
  <div class="qty"><button data-act="dec" data-k="${k}" aria-label="减一杯">−</button><b>${l.q}</b><button data-act="inc" data-k="${k}" aria-label="加一杯">+</button></div></div></div>`).join("");
  const seg=(f,list)=>`<div class="seg">${list.map(([v,t,on])=>`<button data-act="set" data-f="${f}" data-id="${v}" aria-pressed="${on??form[f]===v}">${t}</button>`).join("")}</div>`;
- const cash=form.pay==="现金"&&form.paid==="yes",used=[form.name,form.memo].filter(Boolean).length,scroll=el.querySelector(".lines")?.scrollTop||0;
+ const used=[form.name,form.memo].filter(Boolean).length,scroll=el.querySelector(".lines")?.scrollTop||0;
  el.innerHTML=`<div class="row"><b>${editing?"修改订单 #"+String(editing.no).padStart(3,"0"):"当前订单"} · ${cups()} 杯</b><button data-act="close">返回菜单</button></div>
  ${seg("method",["堂食","打包","外送"].map(x=>[x,x]))}
  <input class="who" id="f-name" data-f="name" aria-label="桌号或顾客名字" placeholder="桌号 / 名字（可不填）" value="${esc(form.name)}">
  <div class="lines">${lines||'<div class="empty">点选菜单开始下单</div>'}</div>
  <div>${cart.length?`
  ${form.method==="外送"?`<label style="margin-top:8px">外送费 RM<input id="f-fee" data-f="fee" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(form.fee)}"></label>`:""}
- ${seg("pay",[["现金","现金",form.paid==="yes"&&form.pay==="现金"],["TNG / DuitNow","TNG",form.paid==="yes"&&form.pay==="TNG / DuitNow"],["银行转账","转账",form.paid==="yes"&&form.pay==="银行转账"],["later","稍后付",form.paid==="no"]])}
  <details${extra?" open":""}><summary>备注${form.memo?"（已填）":""}</summary><input id="f-memo" data-f="memo" aria-label="备注" placeholder="少冰、少甜…" value="${esc(form.memo)}"></details>
-  ${cash?`<div class="row" style="margin-top:6px"><input id="f-got" data-f="got" aria-label="收现金 RM" placeholder="收现金 RM" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(form.got)}"><div style="white-space:nowrap">找零 <span class="total" id="change">${changeText()}</span></div></div>
- ${seg("got",[["exact","刚好",false],["20","20"],["50","50"],["100","100"]])}`:""}
  `:""}
  <div class="row"><span>总计</span><span class="total" id="total">${rm(total())}</span></div>
-<div class="foot"><button data-act="clear"${cart.length||editing?"":" disabled"}>${editing?"取消修改":armed==="clear"?"确认清空?":"清空"}</button><button class="primary" data-act="submit" style="width:100%;margin-top:10px;min-height:56px;font-size:17px;font-weight:700"${!cart.length||!ready||saving?" disabled":""}>${saving?"保存中…":!ready?"连接资料中…":editing?"保存修改":"确认订单"} ${cart.length?"· "+rm(total()):""}</button></div></div>`;
+<div class="foot"><button data-act="clear"${cart.length||editing?"":" disabled"}>${editing?"取消修改":armed==="clear"?"确认清空?":"清空"}</button><button class="primary" data-act="checkout" style="width:100%;margin-top:10px;min-height:56px;font-size:17px;font-weight:700"${!cart.length||!ready||saving?" disabled":""}>${saving?"保存中…":!ready?"连接资料中…":editing?"保存修改":"确认订单"} ${cart.length?"· "+rm(total()):""}</button></div></div>`;
  el.querySelector(".lines").scrollTop=scroll;
  const det=el.querySelector("details");if(det)det.ontoggle=e=>extra=e.target.open;
  document.querySelectorAll(".drink").forEach(d=>{const n=cart.filter(l=>l.id===d.dataset.id).reduce((t,l)=>t+l.q,0);d.classList.toggle("in",!!n);let c=d.querySelector(".count");if(!n)return c?.remove();if(!c){c=document.createElement("span");c.className="count";d.appendChild(c)}c.textContent=n});
  $("#cartbtn").textContent=cups()?`查看订单 · ${cups()} 杯 · ${rm(total())}`:"还没点饮品";
  $("#cartbtn").disabled=!cups();
  saveDraft();
+}
+const PAYS=["现金","DuitNow","TNG 电子钱包"];
+const due=()=>pm.id?days[pm.day]?.orders?.[pm.id]?.total||0:Math.max(0,total()-(editing?days[editing.day]?.orders?.[editing.id]?.disc||0:0));
+const payChange=()=>{const d=Math.round(((pm.got===""?due():+pm.got)-due())*100)/100;return d>=0?rm(d):"还差 "+rm(-d)};
+function openPay(day,id){
+ const o=id?days[day]?.orders?.[id]:null;if(id&&!o)return;
+ const last=o?o.pay:form.pay,got=o?"":String(form.got||"");
+ pm={day,id,pay:PAYS.includes(last)?last:"现金",got};renderPay();
+}
+function closePay(){pm=null;$("#paybox")?.remove()}
+function renderPay(){
+ let box=$("#paybox");if(!box){box=document.createElement("div");box.id="paybox";document.body.appendChild(box)}
+ const d=due(),o=pm.id?days[pm.day].orders[pm.id]:null;
+ const num=o?o.no:editing?editing.no:Math.max(0,...Object.values(days[dkey(new Date())]?.orders||{}).map(x=>x.no))+1;
+ const body=pm.pay==="现金"?`<small class="muted">收到现金</small><div class="quick">${[["","刚好"],["20","RM 20"],["50","RM 50"],["100","RM 100"]].map(([v,t])=>`<button data-act="pm-got" data-id="${v}" aria-pressed="${pm.got===v}">${t}</button>`).join("")}</div>
+  <label>其他金额<input id="pm-got" type="number" min="0" step="0.5" inputmode="decimal" placeholder="${d.toFixed(2)}" value="${esc(pm.got)}"></label>
+  <div class="changebox"><span>找零</span><span class="total" id="pm-change">${payChange()}</span></div>`
+  :qr[pm.pay]?`<img class="qr" src="${esc(qr[pm.pay])}" alt="${esc(pm.pay)} 收款码"><p class="muted" style="text-align:center;margin:6px 0 0">请顾客扫码，确认到账后再按收款</p>`
+  :`<p class="muted">还没有 ${esc(pm.pay)} 收款码。到右上角 ☰ 上传后，这里会显示给顾客扫。</p>`;
+ box.innerHTML=`<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-label="收款"><div class="modal-head"><b style="font-size:19px">收款 · #${String(num).padStart(3,"0")}</b><button class="modal-close" data-act="pm-close" aria-label="关闭">×</button></div>
+  <div class="due">应付金额<b>${rm(d)}</b></div><div class="tabs">${PAYS.map(p=>`<button data-act="pm-pay" data-id="${p}" aria-pressed="${pm.pay===p}">${p}</button>`).join("")}</div>${body}
+  <div class="modal-actions"><button class="primary" data-act="pm-ok">确认已收款</button><button data-act="pm-later">${pm.id?"暂不收款":"先记为未付款"}</button></div></section></div>`;
+}
+function finishPay(paid){
+ if(!pm)return;const p=pm,d=due(),cash=paid&&p.pay==="现金",got=p.got===""?d:+p.got;
+ if(cash&&got<d)return toast("收到的现金不够");
+ closePay();
+ if(p.id){if(paid)update(p.day,p.id,{paid:true,pay:p.pay,cashReceived:cash?got:null});return}
+ form.pay=p.pay;form.paid=paid?"yes":"no";form.got=cash?String(got):"";submit();
 }
 async function submit(){
  if(saving||!cart.length||!ready)return;
@@ -326,7 +362,7 @@ function ordersView(){
  ${selected.memo?`<p class="muted">备注：${esc(selected.memo)}</p>`:""}
  <div class="modal-actions">${selected.void?"":`<button class="primary" data-act="receiptpdf" data-id="${selected.id}" data-day="${day}">▤ 发收据给顾客</button>`}
  ${selected.void?"":btn("edit",selected,"✎ 修改订单")}
- ${selected.void?btn("unvoid",selected,"恢复订单"):(!selected.paid?["现金","TNG / DuitNow","银行转账"].map(p=>btn("pay",selected,"确认收款 · "+p,`data-f="${p}" class="primary"`)).join(""):changing?["现金","TNG / DuitNow","银行转账"].filter(p=>p!==selected.pay).map(p=>btn("pay",selected,"改为 "+p,`data-f="${p}"`)).join("")+btn("unpay",selected,"改为未付款"):'<button data-act="changing">更改付款方式</button>')}
+ ${selected.void?btn("unvoid",selected,"恢复订单"):(!selected.paid?btn("collect",selected,"收款",'class="primary"'):btn("collect",selected,"更改付款方式")+btn("unpay",selected,"改为未付款"))}
  ${btn(selected.done?"undo":"done",selected,selected.done?"改回制作中":"标记完成")}
  ${selected.void?"":btn("void",selected,armed===selected.id?"再按一次确认作废":"作废订单",'class="danger"')}
  </div></section></div>`:"");
@@ -495,19 +531,27 @@ async function saveFile(filename,data,type){
  }
  const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=filename;document.body.appendChild(a);a.click();a.remove();return true;
 }
-async function backup(){if(await saveFile("wakee-whisk-backup-"+dkey(new Date())+".json",JSON.stringify({menu,days,expenses}),"application/json")){try{localStorage.setItem("wakee-backup-at",dkey(new Date()))}catch(e){}render()}}
+async function backup(){if(await saveFile("wakee-whisk-backup-"+dkey(new Date())+".json",JSON.stringify({menu,days,expenses,qr}),"application/json")){try{localStorage.setItem("wakee-backup-at",dkey(new Date()))}catch(e){}render()}}
 const lastBackup=()=>{try{return localStorage.getItem("wakee-backup-at")||"还没有"}catch(e){return"不明"}};
 function restore(){
  const i=document.createElement("input");i.type="file";i.accept=".json,application/json";
  i.onchange=async()=>{try{
   const d=JSON.parse(await i.files[0].text());if(!d.days||!d.menu?.items)throw 0;
   if(!confirm("恢复备份会以备份内容替换本机现有菜单和订单。建议先下载当前备份。确定继续吗？"))return;
-  await replaceAllData(d.menu,d.days);if(Array.isArray(d.expenses)){await putSetting("expenses",d.expenses);expenses=d.expenses}menu=d.menu;days=d.days;render();toast("备份已恢复");
+  await replaceAllData(d.menu,d.days);if(Array.isArray(d.expenses)){await putSetting("expenses",d.expenses);expenses=d.expenses}if(d.qr){await putSetting("qr",d.qr);qr=d.qr}menu=d.menu;days=d.days;render();toast("备份已恢复");
  }catch(e){toast("这个文件不是有效的备份")}};
  i.click();
 }
 
 /* ---------- 菜单管理 ---------- */
+function saveQr(next){queue(async()=>{await putSetting("qr",next);qr=next;render();toast("收款码已更新")}).catch(()=>toast("收款码保存失败"))}
+function pickQr(pay){
+ const i=document.createElement("input");i.type="file";i.accept="image/*";
+ i.onchange=()=>{const img=new Image(),url=URL.createObjectURL(i.files[0]);
+  img.onload=()=>{const k=Math.min(1,900/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);saveQr({...qr,[pay]:c.toDataURL("image/png")})};
+  img.onerror=()=>toast("这张图片读不到");img.src=url};
+ i.click();
+}
 function fillZh(){
  const zh={blueberrymatcha:"蓝莓抹茶",bobamatcha:"珍珠抹茶",oreomochimatcha:"奥利奥麻薯抹茶",taromochimatcha:"芋泥麻薯抹茶",matchamilk:"抹茶鲜奶",oreomatcha:"奥利奥抹茶",oreomintmatcha:"奥利奥薄荷抹茶",earlgreymatcha:"伯爵抹茶",strawberrymatcha:"草莓抹茶",houjichamilk:"焙茶鲜奶",oreohoujicha:"奥利奥焙茶",earlgreyhoujicha:"伯爵焙茶",strawberryhoujicha:"草莓焙茶",oreomilk:"奥利奥牛奶",strawberrymilk:"草莓牛奶",chocolatemilk:"巧克力牛奶",saltedplumlemontea:"话梅柠檬茶",passionfruittea:"百香果茶",lycheeyuzu:"荔枝柚子气泡",lycheeyuzusoda:"荔枝柚子气泡",plumpassion:"话梅百香气泡",plumpassionsoda:"话梅百香气泡",freshlemonade:"新鲜柠檬汁"};
  let n=0;menu.items.forEach(i=>{const v=zh[i.n.replace(/[^a-z]/gi,"").toLowerCase()];if(v&&!i.zh){i.zh=v;n++}});
@@ -532,7 +576,10 @@ function menuView(){
  menu.cats.map((c,k)=>`<div class="cathead"><input id="cat-${id(c)}" aria-label="分类名字" data-cat="${id(c)}" value="${esc(c.name)}"><button data-act="catup" data-id="${id(c)}" aria-label="分类上移"${k?"":" disabled"}>↑</button><button data-act="catdown" data-id="${id(c)}" aria-label="分类下移"${k<menu.cats.length-1?"":" disabled"}>↓</button><button data-act="catdel" data-id="${id(c)}">${armed===c.id?"确认?":"删分类"}</button></div>`+
  (menu.items.filter(i=>i.c===c.id).map(i=>`<div class="panel itemrow"><div class="names"><input id="n-${id(i)}" aria-label="英文名" placeholder="英文名" data-m="n" data-id="${id(i)}" value="${esc(i.n)}"><input id="z-${id(i)}" aria-label="中文名" placeholder="中文名" data-m="zh" data-id="${id(i)}" value="${esc(i.zh)}"></div>
  <div class="opts"><input id="p-${id(i)}" aria-label="价格" type="number" min="0" step="0.5" data-m="p" data-id="${id(i)}" value="${i.p}"><select aria-label="换分类" data-m="c" data-id="${id(i)}">${opts(menu.cats.map(x=>[esc(x.id),esc(x.name)]),esc(i.c))}</select><button data-act="milk" data-id="${id(i)}">${i.milk?"可加料":"不加料"}</button><button data-act="off" data-id="${id(i)}">${i.off?"售罄":"在售"}</button><button data-act="del" data-id="${id(i)}">${armed===i.id?"确认?":"删"}</button></div></div>`).join("")||'<div class="empty">这个分类还没有饮品</div>')).join("")+
- `<h2>加料价格</h2>${menu.addons.map(a=>`<div class="edit"><span>${esc(a.n)}</span><input type="number" min="0" step="0.5" aria-label="加料价格" data-a="${esc(a.id)}" value="${a.p}"></div>`).join("")}
+ `<h2>加料选项</h2>${menu.addons.map(a=>`<div class="addrow"><input id="an-${esc(a.id)}" aria-label="加料名字" data-an="${esc(a.id)}" value="${esc(a.n)}"><input id="ap-${esc(a.id)}" type="number" min="0" step="0.5" aria-label="加料价格" data-a="${esc(a.id)}" value="${a.p}"><button data-act="addondel" data-id="${esc(a.id)}">${armed===a.id?"确认?":"删"}</button></div>`).join("")||'<div class="empty">还没有加料</div>'}
+ <div class="addrow"><input id="ad-n" aria-label="新加料名字" placeholder="新加料（例如：Boba 珍珠）"><input id="ad-p" aria-label="新加料价格" type="number" min="0" step="0.5" placeholder="RM"><button class="primary" data-act="addonnew">加</button></div>
+ <p class="muted">标着"可加料"的饮品都会显示这些选项。</p>
+ <h2>收款码</h2>${PAYS.slice(1).map(p=>`<div class="qrset">${qr[p]?`<img src="${esc(qr[p])}" alt="">`:""}<span style="flex:1">${p}</span><button data-act="qrup" data-id="${p}">${qr[p]?"更换":"上传 QR 图片"}</button>${qr[p]?`<button data-act="qrdel" data-id="${p}">${armed==="qr"+p?"确认?":"删"}</button>`:""}</div>`).join("")}
  <h2>新增饮品</h2><div class="panel"><div class="form"><label>英文名<input id="new-n"></label><label>中文名（可不填）<input id="new-z"></label><label style="grid-column:1/-1">价格 RM<input id="new-p" type="number" min="0" step="0.5"></label><label style="grid-column:1/-1">分类<select id="new-c">${opts(menu.cats.map(c=>[esc(c.id),esc(c.name)]))}</select></label></div><button class="primary" data-act="new">加入菜单</button></div>`;
 }
 
@@ -552,7 +599,7 @@ $("#cartbtn").onclick=()=>$("#cart").classList.add("open");
 document.addEventListener("click",e=>{
  const b=e.target.closest("[data-act]");if(!b)return;
  const{act,id,k,f,day}=b.dataset,l=cart[k];
- if(act!=="void"&&act!=="del"&&act!=="catdel"&&act!=="delexp"&&act!=="clear")armed="";
+ if(act!=="void"&&act!=="del"&&act!=="catdel"&&act!=="addondel"&&act!=="qrdel"&&act!=="delexp"&&act!=="clear")armed="";
  if(act==="tab"){tab=id;openId="";render()}
  else if(act==="cat"){cat=id;render()}
  else if(act==="add"){const i=menu.items.find(x=>x.id===id),hit=cart.find(x=>x.id===id&&!x.adds.length);
@@ -573,7 +620,17 @@ document.addEventListener("click",e=>{
  else if(act==="unvoid")update(day,id,{void:false});
  else if(act==="void"){if(armed===id){armed="";update(day,id,{void:true})}else{armed=id;render()}}
  else if(act==="open"){openId=id;changing=false;render()}
- else if(act==="changing"){changing=true;render()}
+ else if(act==="checkout")openPay("","");
+ else if(act==="collect"){openId="";render();openPay(day,id)}
+ else if(act==="pm-close")closePay();
+ else if(act==="pm-pay"){pm.pay=id;renderPay()}
+ else if(act==="pm-got"){pm.got=id;renderPay()}
+ else if(act==="pm-ok")finishPay(true);
+ else if(act==="pm-later"){if(pm.id)closePay();else finishPay(false)}
+ else if(act==="addonnew"){const n=$("#ad-n").value.trim(),p=parseFloat($("#ad-p").value||"0");if(!n||!(p>=0))return toast("请填加料名字和价格");if(menu.addons.some(a=>a.n===n))return toast("已经有这个加料了");menu.addons.push({id:"a"+uid(),n,p});saveMenu();render()}
+ else if(act==="addondel"){if(armed===id){armed="";menu.addons=menu.addons.filter(a=>a.id!==id);saveMenu();render()}else{armed=id;render()}}
+ else if(act==="qrup")pickQr(id);
+ else if(act==="qrdel"){if(armed==="qr"+id){armed="";const next={...qr};delete next[id];saveQr(next)}else{armed="qr"+id;render()}}
  else if(act==="mystall")myStall();
  else if(act==="fillzh")fillZh();
  else if(act==="milk"){const i=menu.items.find(x=>x.id===id);i.milk=!i.milk;saveMenu();render()}
@@ -602,7 +659,7 @@ document.addEventListener("click",e=>{
   if(!n||!(p>=0))return toast("请填名字和价格");
   menu.items.push({id:uid(),c,n,p,zh:$("#new-z").value.trim(),milk:!["tea","spk","ref"].includes(c),off:false});saveMenu();render()}
 });
-document.addEventListener("input",e=>{if(e.target.id==="search"){query=e.target.value;applySearch();return}const f=e.target.dataset.f;if(!f||e.target.tagName!=="INPUT")return;
+document.addEventListener("input",e=>{if(e.target.id==="pm-got"){pm.got=e.target.value;$("#pm-change").textContent=payChange();document.querySelectorAll("#paybox .quick button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.id===pm.got));return}if(e.target.id==="search"){query=e.target.value;applySearch();return}const f=e.target.dataset.f;if(!f||e.target.tagName!=="INPUT")return;
  form[f]=e.target.value;saveDraft();$("#total").textContent=rm(total());if($("#change"))$("#change").textContent=changeText();$("#cartbtn").textContent=`查看订单 · ${cups()} 杯 · ${rm(total())}`});
 document.addEventListener("change",e=>{
  const t=e.target,{f,m,a,id}=t.dataset;
@@ -611,6 +668,7 @@ document.addEventListener("change",e=>{
  else if(t.id==="from"||t.id==="to"){t.id==="from"?from=t.value:to=t.value;render()}
  else if(m){const i=menu.items.find(x=>x.id===id),v=m==="p"?parseFloat(t.value):t.value.trim();if(m==="p"?v>=0:(v||m==="zh")){i[m]=v;saveMenu();if(m==="c")render()}}
  else if(t.dataset.cat){const c=menu.cats.find(x=>x.id===t.dataset.cat),v=t.value.trim();if(v){c.name=v;saveMenu()}}
+ else if(t.dataset.an){const x=menu.addons.find(y=>y.id===t.dataset.an),v=t.value.trim();if(v){x.n=v;saveMenu()}}
  else if(a){const v=parseFloat(t.value);if(v>=0){menu.addons.find(x=>x.id===a).p=v;saveMenu()}}
 });
 setInterval(()=>{if(tab==="kitchen")render()},30000);
