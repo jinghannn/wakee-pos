@@ -121,6 +121,12 @@ details{margin-top:8px}summary{color:var(--muted);padding:6px 0;cursor:pointer}d
 #cart{position:static;max-height:none;min-height:0;height:100%;display:flex;flex-direction:column;overflow:auto}
 #cart>*{flex:none}#cart .lines{flex:1 0 90px;height:90px;overflow:auto}}
 .muted{color:var(--muted)}#toast{z-index:30}
+.wide{grid-column:1/-1}.tbtitle{font-size:18px}
+.tb{width:100%;border-collapse:collapse;margin-top:6px}.tb th{font-weight:400;color:var(--muted);font-size:13px}
+.tb th,.tb td{padding:10px 6px;border-bottom:1px solid var(--line);text-align:left}
+.tb th:last-child,.tb td:last-child{text-align:right;white-space:nowrap}
+.rank th:first-child,.rank td:first-child{width:40px;color:var(--muted)}.rank tr:nth-child(-n+3) td:first-child{color:var(--green);font-weight:800}
+.rank th:nth-child(3),.rank td:nth-child(3){text-align:right;width:64px}
 .memo{padding:8px 0}.memochips{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:4px 0 6px}
 .memochips button{padding:4px;min-height:40px}.memochips button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:var(--on);font-weight:700}
 #paybox .modal{width:min(100%,520px)}
@@ -466,9 +472,8 @@ function summaryPdf(){
  blocks.push(["h",`饮品销售（共 ${items.length} 款）`],["table",items.map(([k,[q,v]],i)=>[`${i+1}. ${k}`,q+" 杯",rm(v),pct(q,cups)]),[560,160,200,140],["饮品","杯数","金额","占杯数"]],
   ["h","分类销售"],["table",cats.map(([k,[q,v]])=>[k,q+" 杯",rm(v),pct(v,gross)]),[560,160,200,140],["分类","杯数","金额","占金额"]]);
  if(adds.length)blocks.push(["h","加料次数"],["table",adds.map(([k,[q]])=>[k,q+" 份"]),[700,360],["加料","份数"]]);
- if(hours.length){const max=Math.max(...hours.map(h=>h[1][1]));
-  blocks.push(["h","时段走势"],...hours.map(([k,[n,v]])=>["bar",[k,`${n} 单 · ${rm(v)}`,max?v/max:0]]),["sub",`高峰时段 ${peak[0]}（${peak[1][0]} 单）· 首单 ${hm(times[0])} · 末单 ${hm(times[times.length-1])}${byDay.length>1?" · 多天合并计算":""}`])}
- if(byDay.length>1){const max=Math.max(...byDay.map(d=>d[1][1]));blocks.push(["h","每日营业额"],...byDay.map(([k,[n,v]])=>["bar",[k,`${n} 单 · ${rm(v)}`,max?v/max:0]]))}
+ if(hours.length)blocks.push(["h","下单时段"],["table",hours.map(([k,[n,v]])=>[k,n+" 单",rm(v)]),[660,180,220],["时间","订单","金额"]],["sub",`高峰时段 ${peak[0]}（${peak[1][0]} 单）· 首单 ${hm(times[0])} · 末单 ${hm(times[times.length-1])}${byDay.length>1?" · 多天合并计算":""}`]);
+ if(byDay.length>1)blocks.push(["h","每日营业额"],["table",byDay.map(([k,[n,v]])=>[k,n+" 单",rm(v)]),[660,180,220],["日期","订单","金额"]]);
  blocks.push(["h","订单类型"],["table",types.map(([k,[n,v]])=>[k,n+" 单",rm(v),pct(v,sales)]),[560,160,200,140],["类型","订单","金额","占营业额"]]);
  blocks.push(["h","支出明细"]);
  blocks.push(exp.length?["table",exp.map(x=>[x.name,x.day.slice(5),rm(x.amt)]),[660,200,200],["项目","日期","金额"]]:["sub","没有记录支出"]);
@@ -490,8 +495,14 @@ function bounds(){
 }
 function inRange(){const[a,b]=bounds();return Object.keys(days).filter(k=>k>=a&&k<=b).sort().flatMap(k=>Object.values(days[k].orders||{}).sort((x,y)=>x.at-y.at).map(o=>({...o,day:k})))}
 function group(rows){const m=new Map();rows.forEach(([k,v])=>m.set(k,(m.get(k)||0)+v));return[...m]}
-function bars(title,rows,fmt){const max=Math.max(1,...rows.map(r=>r[1]));
- return`<div class="panel"><b>${title}</b>${rows.map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><span><i style="width:${v/max*100}%"></i></span><span>${fmt(v)}</span></div>`).join("")||'<div class="empty">暂无数据</div>'}</div>`}
+function table(title,head,rows){
+ return`<div class="panel"><b class="tbtitle">${title}</b>${rows.length?`<table class="tb"><thead><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`:'<div class="empty">暂无数据</div>'}</div>`}
+function ranking(lines){
+ const m=new Map();lines.forEach(l=>{const v=m.get(l.n)||[0,0];v[0]+=l.q;v[1]+=l.q*l.u;m.set(l.n,v)});
+ const rows=[...m].sort((a,b)=>b[1][0]-a[1][0]||b[1][1]-a[1][1]).map(([n,[q,amt]],i)=>[i+1,n,q,rm(amt)]);
+ return table("热卖排行",["#","商品","数量","营业额"],rows).replace('class="tb"','class="tb rank"').replace('class="panel"','class="panel wide"');
+}
+const simple=(title,head,rows,fmt)=>table(title,head,rows.map(([k,v])=>[k,fmt(v)]));
 function reportView(){
  const os=inRange().filter(o=>!o.void),sales=os.reduce((s,o)=>s+o.total,0),lines=os.flatMap(o=>o.items);
  const n=lines.reduce((s,l)=>s+l.q,0),unpaid=os.filter(o=>!o.paid).reduce((s,o)=>s+o.total,0);
@@ -501,12 +512,12 @@ function reportView(){
  ${range==="custom"?`<div class="form"><label>从<input type="date" id="from" value="${bounds()[0]}"></label><label>到<input type="date" id="to" value="${bounds()[1]}"></label></div>`:""}
  <div class="stats">${stat("营业额（含未付款）",rm(sales))}${stat("已收款",rm(sales-unpaid))}${stat("未收款",rm(unpaid))}${stat("订单数",os.length)}${stat("售出杯数",n)}${stat("支出",rm(spent))}${stat("营业额减支出",(sales<spent?"− ":"")+rm(Math.abs(sales-spent)))}${stat("平均每单",rm(os.length?sales/os.length:0))}${stat("外送费合计",rm(os.reduce((s,o)=>s+o.fee,0)))}</div>
  <div class="cols" style="margin-top:12px">
- ${bars("每日营业额",group(os.map(o=>[o.day,o.total])),rm)}
- ${bars("热销饮品（杯）",group(lines.map(l=>[l.n,l.q])).sort((a,b)=>b[1]-a[1]).slice(0,10),v=>v)}
- ${bars("分类销售额（不含外送费）",group(lines.map(l=>[l.c,l.q*l.u])).sort((a,b)=>b[1]-a[1]),rm)}
- ${bars("付款方式",group(os.map(o=>[o.pay,o.total])),rm)}
- ${bars("下单时段（单）",group(os.map(o=>[pad(new Date(o.at).getHours())+":00",1])).sort(),v=>v)}
- ${bars("订单类型",types,rm)}
+ ${ranking(lines)}
+ ${simple("每日营业额",["日期","营业额"],group(os.map(o=>[o.day,o.total])),rm)}
+ ${simple("分类销售额（不含外送费）",["分类","营业额"],group(lines.map(l=>[l.c,l.q*l.u])).sort((a,b)=>b[1]-a[1]),rm)}
+ ${simple("付款方式",["方式","金额"],group(os.map(o=>[o.paid?o.pay:"未付款",o.total])),rm)}
+ ${simple("下单时段",["时间","订单数"],group(os.map(o=>[pad(new Date(o.at).getHours())+":00",1])).sort(),v=>v+" 单")}
+ ${simple("订单类型",["类型","营业额"],types,rm)}
  <div class="panel"><b>支出</b>
  <div class="exp"><input id="ex-n" aria-label="支出项目" placeholder="项目（牛奶、杯子…）"><input id="ex-a" aria-label="金额 RM" placeholder="RM" type="number" min="0" step="0.1" inputmode="decimal"><button class="primary" data-act="addexp"${ready?"":" disabled"}>记录</button></div>
  <small style="color:var(--muted)">记在今天</small>
